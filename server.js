@@ -150,7 +150,7 @@ const MEMORY_SENSITIVE_PATTERN = /\b(?:medical|health|diagnos|medication|disabil
 const MEMORY_OPT_OUT_PATTERN = /لا\s*(?:تحفظ|تتذكر|تسجل)|لا\s*تريد\s*(?:حفظ|تذكر)|انسَ\s*هذا|تجاهل\s*هذه\s*المعلومة/i;
 const MEMORY_TRANSIENT_PATTERN = /(?:\b(?:test|testing|smoke)\b|اختبار|تجربة|رمز\s*الاختبار|كلمة\s*الاختبار|SADEEQI[-_](?:CHAT|MEMORY|TEST)|MEM-\d{3,}|AZAM-\d{4})/i;
 const MEMORY_CATEGORIES = new Set(['profile', 'preference', 'project', 'goal', 'decision', 'interest', 'communication', 'other']);
-const MEMORY_QUESTION_PATTERN = /^(?:ما|ماذا|لماذا|كيف|هل|متى|أين|اين|من|كم|ايش|إيش|وش)\b|(?:ما المعلومات التي تتذكرها|ما الذي حفظته|أجب من ذاكرتك)/iu;
+const MEMORY_QUESTION_PATTERN = /^(?:ما\\s+(?:المعلومات|الذي|اسمي|اسمه|هو|هي)|ماذا\\s+(?:تعرف|تتذكر)|كيف\\s+(?:أعمل|أفعل)|هل\\s+(?:يمكن|تستطيع)|من\\s+(?:هو|هي|مؤسس))|(?:ما المعلومات التي تتذكرها|ما الذي حفظته|أجب من ذاكرتك)/iu;
 
 export function isTransientMemoryCandidate(key, value) {
   return MEMORY_TRANSIENT_PATTERN.test(`${key || ''} ${value || ''}`);
@@ -173,7 +173,7 @@ export function parseAutomaticMemories(raw) {
     const key = item.key.trim().slice(0, 80), value = item.value.trim().slice(0, 1000);
     const normalized = key.toLowerCase();
     if (!key || !value || !isMemorySafeText(key) || !isMemorySafeText(value) || seen.has(normalized)) return [];
-    if (item.memory_type === 'temporary' || item.memory_type === 'unclassified' || isTransientMemoryCandidate(key, value) || MEMORY_QUESTION_PATTERN.test(key) || MEMORY_QUESTION_PATTERN.test(value)) return [];
+    if (item.memory_type !== 'permanent' || isTransientMemoryCandidate(key, value) || MEMORY_QUESTION_PATTERN.test(key) || MEMORY_QUESTION_PATTERN.test(value)) return [];
     const category = MEMORY_CATEGORIES.has(item.category) ? item.category : 'other';
     const importance = Number.isInteger(item.importance) ? Math.max(1, Math.min(5, item.importance)) : 3;
     const confidence = typeof item.confidence === 'number' && Number.isFinite(item.confidence) ? Math.max(0, Math.min(1, item.confidence)) : 0.8;
