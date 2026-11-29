@@ -212,7 +212,7 @@ export function selectRelevantMemories(memories, query, limit = 8) {
     !MEMORY_QUESTION_PATTERN.test(memory.memory_key || '') && !MEMORY_QUESTION_PATTERN.test(memory.memory_value || ''));
   const byImportance = (a, b) => (b.importance || 3) - (a.importance || 3) ||
     Date.parse(b.updated_at || 0) - Date.parse(a.updated_at || 0);
-  const recallIntent = /(?:\\b(?:remember|memory|memories|recall|saved facts|what do you know about me)\\b|ذاكر(?:ة|تي|تك|ات)|ذكريات|معلومات.{0,20}(?:حفظ|مخزن)|(?:ما|ماذا|ايش|إيش|وش).{0,35}(?:حفظت|تتذكر|تذكر|مخزن|محفوظ)|استرجع.{0,20}(?:معلومات|ذكريات|ذاكرة))/iu;
+  const recallIntent = /(?:\b(?:remember|memory|memories|recall|saved facts|what do you know about me)\b|ذاكر(?:ة|تي|تك|ات)|ذكريات|معلومات.{0,20}(?:حفظ|مخزن)|(?:ما|ماذا|ايش|إيش|وش).{0,35}(?:حفظت|تتذكر|تذكر|مخزن|محفوظ)|استرجع.{0,20}(?:معلومات|ذكريات|ذاكرة))/iu;
   if (recallIntent.test(query)) return [...eligibleMemories].sort(byImportance).slice(0, safeLimit);
 
   const tokenize = value => new Set((value.toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) || [])
