@@ -173,11 +173,12 @@ export function parseAutomaticMemories(raw) {
     const key = item.key.trim().slice(0, 80), value = item.value.trim().slice(0, 1000);
     const normalized = key.toLowerCase();
     if (!key || !value || !isMemorySafeText(key) || !isMemorySafeText(value) || seen.has(normalized)) return [];
-    seen.add(normalized);
     if (item.memory_type === 'temporary' || item.memory_type === 'unclassified' || isTransientMemoryCandidate(key, value) || MEMORY_QUESTION_PATTERN.test(key) || MEMORY_QUESTION_PATTERN.test(value)) return [];
     const category = MEMORY_CATEGORIES.has(item.category) ? item.category : 'other';
     const importance = Number.isInteger(item.importance) ? Math.max(1, Math.min(5, item.importance)) : 3;
     const confidence = typeof item.confidence === 'number' && Number.isFinite(item.confidence) ? Math.max(0, Math.min(1, item.confidence)) : 0.8;
+    if (confidence < 0.65) return [];
+    seen.add(normalized);
     return [{ key, value, memory_type: 'permanent', category, importance, confidence, source: 'automatic' }];
   });
 }
@@ -206,7 +207,9 @@ export function selectRelevantMemories(memories, query, limit = 8) {
   // Broad recall questions must not depend on lexical overlap with memory keys.
   // Otherwise general recall prompts return nothing even when rows exist.
   const eligibleMemories = memories.filter(memory => (!memory.memory_type || memory.memory_type === 'permanent') &&
-    (!memory.expires_at || Date.parse(memory.expires_at) > Date.now()));
+    (!memory.expires_at || Date.parse(memory.expires_at) > Date.now()) &&
+    !isTransientMemoryCandidate(memory.memory_key, memory.memory_value) &&
+    !MEMORY_QUESTION_PATTERN.test(memory.memory_key || '') && !MEMORY_QUESTION_PATTERN.test(memory.memory_value || ''));
   const byImportance = (a, b) => (b.importance || 3) - (a.importance || 3) ||
     Date.parse(b.updated_at || 0) - Date.parse(a.updated_at || 0);
   const recallIntent = /(?:\\b(?:remember|memory|memories|recall|saved facts|what do you know about me)\\b|ذاكر(?:ة|تي|تك|ات)|ذكريات|معلومات.{0,20}(?:حفظ|مخزن)|(?:ما|ماذا|ايش|إيش|وش).{0,35}(?:حفظت|تتذكر|تذكر|مخزن|محفوظ)|استرجع.{0,20}(?:معلومات|ذكريات|ذاكرة))/iu;
@@ -666,7 +669,7 @@ app.get('/v1/memory', requireAuth, requireOwner, async (req, res) => {
 app.post('/v1/memory', requireAuth, requireOwner, async (req, res) => {
   const key = typeof req.body?.memory_key === 'string' ? req.body.memory_key.trim() : '';
   const value = typeof req.body?.memory_value === 'string' ? req.body.memory_value.trim() : '';
-  if (!key || key.length > 80 || !value || value.length > 2000) return res.status(400).json({ error: 'مفتاح الذاكرة أو محتواها غير صالح.' });
+  if (!key || key.length > 80 || !value || value.length > 2000 || !isMemorySafeText(key) || !isMemorySafeText(value)) return res.status(400).json({ error: 'مفتاح الذاكرة أو محتواها غير صالح أو يحتوي على معلومات لا يسمح بحفظها.' });
   if (isTransientMemoryCandidate(key, value)) return res.status(400).json({ error: 'رموز الاختبار والمعلومات المؤقتة لا تُحفظ كذكريات دائمة.' });
   try {
     const metadataEnabled = process.env.MEMORY_CLASSIFICATION_V2 === 'true';
