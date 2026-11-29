@@ -9,7 +9,7 @@ alter table public.sadeeqi_memories
   add column if not exists expires_at timestamptz,
   add column if not exists reviewed_at timestamptz;
 
-do $
+do $memory_migration$
 begin
   if not exists (select 1 from pg_constraint where conname = 'sadeeqi_memories_memory_type_check') then
     alter table public.sadeeqi_memories add constraint sadeeqi_memories_memory_type_check
@@ -27,7 +27,7 @@ begin
     alter table public.sadeeqi_memories add constraint sadeeqi_memories_confidence_check
       check (confidence >= 0 and confidence <= 1);
   end if;
-end $;
+end $memory_migration$;
 
 -- Explicit test keys/codes and saved test prompts are marked temporary, not deleted.
 update public.sadeeqi_memories
