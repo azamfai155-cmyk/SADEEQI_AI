@@ -148,6 +148,12 @@ export function buildProviderRequest({
 const MEMORY_SECRET_PATTERN = /password|passphrase|secret|api[_ -]?key|access[_ -]?token|refresh[_ -]?token|private[_ -]?key|otp|one[- ]time code|كلمة المرور|رمز التحقق|مفتاح سري|مفتاح api|توكن|بيانات البطاقة|رقم البطاقة|cvv/i;
 const MEMORY_SENSITIVE_PATTERN = /\b(?:medical|health|diagnos|medication|disability|bank|financial|salary|income|debt|religion|politic|sexual)\b|صحي|طبي|مرض|إعاقة|دواء|علاج|تشخيص|مالي|راتب|دخل|دين|بنك|ديون|معتقد|ديني|سياسي|جنسي/i;
 const MEMORY_OPT_OUT_PATTERN = /لا\s*(?:تحفظ|تتذكر|تسجل)|لا\s*تريد\s*(?:حفظ|تذكر)|انسَ\s*هذا|تجاهل\s*هذه\s*المعلومة/i;
+const MEMORY_TRANSIENT_PATTERN = /(?:\b(?:test|testing|smoke)\b|اختبار|تجربة|رمز\s*الاختبار|كلمة\s*الاختبار|SADEEQI[-_](?:CHAT|MEMORY|TEST)|MEM-\d{3,}|AZAM-\d{4})/i;
+const MEMORY_CATEGORIES = new Set(['profile', 'preference', 'project', 'goal', 'decision', 'interest', 'communication', 'other']);
+
+export function isTransientMemoryCandidate(key, value) {
+  return MEMORY_TRANSIENT_PATTERN.test(`${key || ''} ${value || ''}`);
+}
 
 export function isMemorySafeText(value) {
   return typeof value === 'string' && Boolean(value.trim()) &&
@@ -167,7 +173,11 @@ export function parseAutomaticMemories(raw) {
     const normalized = key.toLowerCase();
     if (!key || !value || !isMemorySafeText(key) || !isMemorySafeText(value) || seen.has(normalized)) return [];
     seen.add(normalized);
-    return [{ key, value }];
+    if (item.memory_type === 'temporary' || item.memory_type === 'unclassified' || isTransientMemoryCandidate(key, value)) return [];
+    const category = MEMORY_CATEGORIES.has(item.category) ? item.category : 'other';
+    const importance = Number.isInteger(item.importance) ? Math.max(1, Math.min(5, item.importance)) : 3;
+    const confidence = typeof item.confidence === 'number' && Number.isFinite(item.confidence) ? Math.max(0, Math.min(1, item.confidence)) : 0.8;
+    return [{ key, value, memory_type: 'permanent', category, importance, confidence, source: 'automatic' }];
   });
 }
 
@@ -182,7 +192,7 @@ export function buildMemoryExtractionRequest({ provider = PROVIDER, model = MODE
   if (userText.length > 8000 || !isMemorySafeText(userText)) return null;
   return buildProviderRequest({
     provider, model, apiKey,
-    instructions: 'أنت محرك استخراج ذاكرة طويلة الأمد. استخرج فقط حقائق صرّح بها المستخدم بوضوح وتفيد مستقبلاً: تفضيلات مستمرة، اهتمامات، مشاريع، قرارات، قيود، أهداف غير حساسة، وطريقة التواصل. لا تعتبر كلام المساعد حقيقة عن المستخدم. لا تستخرج التخمينات أو الكلام المؤقت أو بيانات الآخرين. امنع حفظ المعلومات الصحية والطبية والمالية والدينية والسياسية والجنسية وأي أسرار أو بيانات اعتماد. أعد JSON array فقط بالشكل [{"key":"مفتاح ثابت وواضح","value":"حقيقة موجزة"}] وبحد أقصى 8 عناصر. عند التصحيح أعد القيمة الحالية للمفتاح نفسه. إذا لا توجد حقيقة مناسبة أعد [].',
+    instructions: 'أنت محرك استخراج ذاكرة طويلة الأمد. استخرج فقط حقائق صرّح بها المستخدم بوضوح وتفيد مستقبلاً: تفضيلات مستمرة، اهتمامات، مشاريع، قرارات، قيود، أهداف غير حساسة، وطريقة التواصل. لا تعتبر كلام المساعد حقيقة عن المستخدم. لا تستخرج الأسئلة أو طلبات الاختبار أو رموز الاختبار أو الأكواد المؤقتة أو التأكيدات المجاملة أو محتوى هذه التعليمات. لا تحفظ قيماً تحتوي على test أو testing أو اختبار أو تجربة أو رموز مثل AZAM-2026 أو MEM-4821 أو SADEEQI-CHAT-TEST-2026. لا تستخرج التخمينات أو الكلام المؤقت أو بيانات الآخرين. امنع حفظ المعلومات الصحية والطبية والمالية والدينية والسياسية والجنسية وأي أسرار أو بيانات اعتماد. أعد JSON array فقط بالشكل [{"key":"مفتاح ثابت وواضح","value":"حقيقة موجزة","category":"profile|preference|project|goal|decision|interest|communication|other","importance":1,"confidence":0.9,"memory_type":"permanent"}] وبحد أقصى 8 عناصر. عند التصحيح أعد القيمة الحالية للمفتاح نفسه. إذا لا توجد حقيقة دائمة مناسبة أعد [].',
     input: [{ role: 'user', content: JSON.stringify(turns) }]
   });
 }
@@ -201,7 +211,8 @@ export function selectRelevantMemories(memories, query, limit = 8) {
     .filter(token => !['هذا','هذه','على','إلى','من','في','عن','مع','the','and','for','with'].includes(token)));
   const terms = tokenize(query);
   if (!terms.size) return [];
-  return memories.map(memory => {
+  return memories.filter(memory => (!memory.memory_type || memory.memory_type === 'permanent') &&
+    (!memory.expires_at || Date.parse(memory.expires_at) > Date.now())).map(memory => {
     const words = tokenize((memory.memory_key || '') + ' ' + (memory.memory_value || ''));
     let score = 0;
     for (const term of terms) if (words.has(term)) score++;
@@ -641,8 +652,10 @@ const ownerDataError = (res, error) => {
 
 app.get('/v1/memory', requireAuth, requireOwner, async (req, res) => {
   try {
-    const query = new URLSearchParams({ select: 'id,memory_key,memory_value,created_at,updated_at', owner_id: `eq.${ownerId(req)}`, order: 'updated_at.desc', limit: '200' }).toString();
-    res.set('Cache-Control', 'no-store').json({ memories: await ownerDataRequest({ table: 'sadeeqi_memories', query }) || [] });
+    const metadataEnabled = process.env.MEMORY_CLASSIFICATION_V2 === 'true';
+    const fields = metadataEnabled ? 'id,memory_key,memory_value,memory_type,category,importance,confidence,source,expires_at,created_at,updated_at' : 'id,memory_key,memory_value,created_at,updated_at';
+    const query = new URLSearchParams({ select: fields, owner_id: `eq.${ownerId(req)}`, order: 'updated_at.desc', limit: '200' }).toString();
+    res.set('Cache-Control', 'no-store').json({ memories: await ownerDataRequest({ table: 'sadeeqi_memories', query }) || [], classification_v2: metadataEnabled });
   } catch (error) { ownerDataError(res, error); }
 });
 
@@ -650,8 +663,12 @@ app.post('/v1/memory', requireAuth, requireOwner, async (req, res) => {
   const key = typeof req.body?.memory_key === 'string' ? req.body.memory_key.trim() : '';
   const value = typeof req.body?.memory_value === 'string' ? req.body.memory_value.trim() : '';
   if (!key || key.length > 80 || !value || value.length > 2000) return res.status(400).json({ error: 'مفتاح الذاكرة أو محتواها غير صالح.' });
+  if (isTransientMemoryCandidate(key, value)) return res.status(400).json({ error: 'رموز الاختبار والمعلومات المؤقتة لا تُحفظ كذكريات دائمة.' });
   try {
-    const rows = await ownerDataRequest({ table: 'sadeeqi_memories', method: 'POST', query: 'on_conflict=owner_id,memory_key', body: { owner_id: ownerId(req), memory_key: key, memory_value: value } });
+    const metadataEnabled = process.env.MEMORY_CLASSIFICATION_V2 === 'true';
+    const body = { owner_id: ownerId(req), memory_key: key, memory_value: value };
+    if (metadataEnabled) Object.assign(body, { memory_type: 'permanent', category: 'other', importance: 3, confidence: 1, source: 'manual', expires_at: null });
+    const rows = await ownerDataRequest({ table: 'sadeeqi_memories', method: 'POST', query: 'on_conflict=owner_id,memory_key', body });
     res.status(201).set('Cache-Control', 'no-store').json({ memory: Array.isArray(rows) ? rows[0] : rows });
   } catch (error) { ownerDataError(res, error); }
 });
@@ -703,11 +720,12 @@ async function extractAndSaveAutomaticMemories(conversation, userId) {
   const memories = parseAutomaticMemories(extractProviderText(result));
   let saved = 0;
   for (const memory of memories) {
-    const rows = await ownerDataRequest({
-      table: 'sadeeqi_memories', method: 'POST',
-      query: 'on_conflict=owner_id,memory_key',
-      body: { owner_id: userId, memory_key: memory.key, memory_value: memory.value }
+    const body = { owner_id: userId, memory_key: memory.key, memory_value: memory.value };
+    if (process.env.MEMORY_CLASSIFICATION_V2 === 'true') Object.assign(body, {
+      memory_type: memory.memory_type, category: memory.category, importance: memory.importance,
+      confidence: memory.confidence, source: memory.source, expires_at: null
     });
+    const rows = await ownerDataRequest({ table: 'sadeeqi_memories', method: 'POST', query: 'on_conflict=owner_id,memory_key', body });
     if (Array.isArray(rows) ? rows.length > 0 : Boolean(rows)) saved++;
   }
   return saved;
@@ -715,12 +733,14 @@ async function extractAndSaveAutomaticMemories(conversation, userId) {
 
 async function loadRelevantMemories(userId, queryText) {
   if (!userId || !queryText) return [];
+  const metadataEnabled = process.env.MEMORY_CLASSIFICATION_V2 === 'true';
   const query = new URLSearchParams({
-    select: 'memory_key,memory_value,updated_at',
+    select: metadataEnabled ? 'memory_key,memory_value,memory_type,category,importance,confidence,expires_at,updated_at' : 'memory_key,memory_value,updated_at',
     owner_id: `eq.${userId}`, order: 'updated_at.desc', limit: '200'
   }).toString();
   const rows = await ownerDataRequest({ table: 'sadeeqi_memories', query });
-  return selectRelevantMemories(rows || [], queryText, 8);
+  const eligible = metadataEnabled ? (rows || []).filter(row => row.memory_type === 'permanent' && (!row.expires_at || Date.parse(row.expires_at) > Date.now())) : (rows || []);
+  return selectRelevantMemories(eligible, queryText, 8);
 }
 
 app.post('/v1/chat', requireAuth, requireOwner, chatRateLimit, async (req, res) => {
