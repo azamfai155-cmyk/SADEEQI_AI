@@ -9,15 +9,25 @@ alter table public.sadeeqi_memories
   add column if not exists expires_at timestamptz,
   add column if not exists reviewed_at timestamptz;
 
-alter table public.sadeeqi_memories
-  add constraint sadeeqi_memories_memory_type_check
-    check (memory_type in ('permanent', 'temporary', 'unclassified')),
-  add constraint sadeeqi_memories_category_check
-    check (category in ('profile', 'preference', 'project', 'goal', 'decision', 'interest', 'communication', 'other')),
-  add constraint sadeeqi_memories_importance_check
-    check (importance between 1 and 5),
-  add constraint sadeeqi_memories_confidence_check
-    check (confidence >= 0 and confidence <= 1);
+do $
+begin
+  if not exists (select 1 from pg_constraint where conname = 'sadeeqi_memories_memory_type_check') then
+    alter table public.sadeeqi_memories add constraint sadeeqi_memories_memory_type_check
+      check (memory_type in ('permanent', 'temporary', 'unclassified'));
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'sadeeqi_memories_category_check') then
+    alter table public.sadeeqi_memories add constraint sadeeqi_memories_category_check
+      check (category in ('profile', 'preference', 'project', 'goal', 'decision', 'interest', 'communication', 'other'));
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'sadeeqi_memories_importance_check') then
+    alter table public.sadeeqi_memories add constraint sadeeqi_memories_importance_check
+      check (importance between 1 and 5);
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'sadeeqi_memories_confidence_check') then
+    alter table public.sadeeqi_memories add constraint sadeeqi_memories_confidence_check
+      check (confidence >= 0 and confidence <= 1);
+  end if;
+end $;
 
 -- Explicit test keys/codes and saved test prompts are marked temporary, not deleted.
 update public.sadeeqi_memories
