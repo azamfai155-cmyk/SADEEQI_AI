@@ -480,15 +480,30 @@ test('Sadeeqi identity policy consistently names Azam Fayez as founder and idea 
 
 test('automatic memory parser accepts useful facts and filters secrets', () => {
   const memories = parseAutomaticMemories(JSON.stringify([
-    { key: 'الاسم المفضل', value: 'عزام' },
-    { key: 'المشروع', value: 'أعمل على صديقي AI' },
+    { key: 'الاسم المفضل', value: 'عزام', memory_type: 'permanent' },
+    { key: 'المشروع', value: 'أعمل على صديقي AI', memory_type: 'permanent' },
     { key: 'كلمة المرور', value: 'not-a-real-password' },
     { key: 'مفتاح API', value: 'secret-value' },
     { key: 'الاسم المفضل', value: 'اسم مكرر' }
   ]));
   assert.deepEqual(memories, [
-    { key: 'الاسم المفضل', value: 'عزام' },
-    { key: 'المشروع', value: 'أعمل على صديقي AI' }
+    { key: 'الاسم المفضل', value: 'عزام', memory_type: 'permanent', category: 'other', importance: 3, confidence: 0.8, source: 'automatic' },
+    { key: 'المشروع', value: 'أعمل على صديقي AI', memory_type: 'permanent', category: 'other', importance: 3, confidence: 0.8, source: 'automatic' }
+  ]);
+});
+
+test('automatic memory parser rejects transient test tokens and non-permanent candidates', async () => {
+  const { isTransientMemoryCandidate } = await import('./server.js');
+  const parsed = parseAutomaticMemories(JSON.stringify([
+    { key: 'رمز الاختبار', value: 'AZAM-2026' },
+    { key: 'memory_test', value: 'SADEEQI-MEMORY-2026-V2' },
+    { key: 'سؤال', value: 'ما المعلومات التي تتذكرها عني؟' },
+    { key: 'مشروع المستخدم', value: 'أعمل على SADEEQI AI', memory_type: 'permanent', category: 'project', importance: 5, confidence: 0.99 },
+    { key: 'مؤقت', value: 'تذكير مؤقت', memory_type: 'temporary' }
+  ]));
+  assert.equal(isTransientMemoryCandidate('رمز الاختبار', 'AZAM-2026'), true);
+  assert.deepEqual(parsed, [
+    { key: 'مشروع المستخدم', value: 'أعمل على SADEEQI AI', memory_type: 'permanent', category: 'project', importance: 5, confidence: 0.99, source: 'automatic' }
   ]);
 });
 
@@ -501,6 +516,7 @@ test('automatic memory extraction analyzes context and skips opt-out or sensitiv
   const { isMemorySafeText, selectRelevantMemories } = await import('./server.js');
   assert.equal(buildMemoryExtractionRequest({ conversation: [{ role: 'user', content: 'كلمة المرور هي abc123' }] }), null);
   assert.equal(buildMemoryExtractionRequest({ conversation: [{ role: 'user', content: '   ' }] }), null);
+  assert.equal(buildMemoryExtractionRequest({ conversation: [{ role: 'user', content: 'اختبر اتصال Groq واحفظ رمز الاختبار AZAM-2026' }] }), null);
   assert.equal(buildMemoryExtractionRequest({ conversation: [{ role: 'user', content: 'لا تحفظ هذا: أفضل اللون الأزرق' }] }), null);
   const request = buildMemoryExtractionRequest({ conversation: [
     { role: 'user', content: 'أعمل على مشروع صديقي AI' },
@@ -517,6 +533,16 @@ test('automatic memory extraction analyzes context and skips opt-out or sensitiv
   assert.equal(relevant[0].memory_key, 'المشروع');
 });
 
+
+test('memory recall excludes temporary and expired memories', async () => {
+  const { selectRelevantMemories } = await import('./server.js');
+  const memories = [
+    { memory_key: 'الاسم', memory_value: 'عزام', memory_type: 'permanent' },
+    { memory_key: 'رمز مؤقت', memory_value: 'AZAM-2026', memory_type: 'temporary' },
+    { memory_key: 'قديم', memory_value: 'انتهت صلاحيته', memory_type: 'permanent', expires_at: '2020-01-01T00:00:00.000Z' }
+  ];
+  assert.deepEqual(selectRelevantMemories(memories, 'ما المعلومات التي تتذكرها عني؟'), [memories[0]]);
+});
 
 test('broad Arabic memory recall returns saved memories without lexical keyword overlap', async () => {
   const { selectRelevantMemories } = await import('./server.js');
