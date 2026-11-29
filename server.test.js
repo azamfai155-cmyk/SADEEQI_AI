@@ -516,6 +516,7 @@ test('automatic memory extraction analyzes context and skips opt-out or sensitiv
   const { isMemorySafeText, selectRelevantMemories } = await import('./server.js');
   assert.equal(buildMemoryExtractionRequest({ conversation: [{ role: 'user', content: 'كلمة المرور هي abc123' }] }), null);
   assert.equal(buildMemoryExtractionRequest({ conversation: [{ role: 'user', content: '   ' }] }), null);
+  assert.equal(buildMemoryExtractionRequest({ conversation: [{ role: 'user', content: 'اختبر اتصال Groq واحفظ رمز الاختبار AZAM-2026' }] }), null);
   assert.equal(buildMemoryExtractionRequest({ conversation: [{ role: 'user', content: 'لا تحفظ هذا: أفضل اللون الأزرق' }] }), null);
   const request = buildMemoryExtractionRequest({ conversation: [
     { role: 'user', content: 'أعمل على مشروع صديقي AI' },
