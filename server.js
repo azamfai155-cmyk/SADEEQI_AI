@@ -150,6 +150,7 @@ const MEMORY_SENSITIVE_PATTERN = /\b(?:medical|health|diagnos|medication|disabil
 const MEMORY_OPT_OUT_PATTERN = /لا\s*(?:تحفظ|تتذكر|تسجل)|لا\s*تريد\s*(?:حفظ|تذكر)|انسَ\s*هذا|تجاهل\s*هذه\s*المعلومة/i;
 const MEMORY_TRANSIENT_PATTERN = /(?:\b(?:test|testing|smoke)\b|اختبار|تجربة|رمز\s*الاختبار|كلمة\s*الاختبار|SADEEQI[-_](?:CHAT|MEMORY|TEST)|MEM-\d{3,}|AZAM-\d{4})/i;
 const MEMORY_CATEGORIES = new Set(['profile', 'preference', 'project', 'goal', 'decision', 'interest', 'communication', 'other']);
+const MEMORY_QUESTION_PATTERN = /^(?:ما|ماذا|لماذا|كيف|هل|متى|أين|اين|من|كم|ايش|إيش|وش)\\b|(?:ما المعلومات التي تتذكرها|ما الذي حفظته|أجب من ذاكرتك)/iu;
 
 export function isTransientMemoryCandidate(key, value) {
   return MEMORY_TRANSIENT_PATTERN.test(`${key || ''} ${value || ''}`);
@@ -173,7 +174,7 @@ export function parseAutomaticMemories(raw) {
     const normalized = key.toLowerCase();
     if (!key || !value || !isMemorySafeText(key) || !isMemorySafeText(value) || seen.has(normalized)) return [];
     seen.add(normalized);
-    if (item.memory_type === 'temporary' || item.memory_type === 'unclassified' || isTransientMemoryCandidate(key, value)) return [];
+    if (item.memory_type === 'temporary' || item.memory_type === 'unclassified' || isTransientMemoryCandidate(key, value) || MEMORY_QUESTION_PATTERN.test(key) || MEMORY_QUESTION_PATTERN.test(value)) return [];
     const category = MEMORY_CATEGORIES.has(item.category) ? item.category : 'other';
     const importance = Number.isInteger(item.importance) ? Math.max(1, Math.min(5, item.importance)) : 3;
     const confidence = typeof item.confidence === 'number' && Number.isFinite(item.confidence) ? Math.max(0, Math.min(1, item.confidence)) : 0.8;
@@ -189,7 +190,7 @@ export function buildMemoryExtractionRequest({ provider = PROVIDER, model = MODE
   const userTurns = turns.filter(turn => turn.role === 'user');
   if (!userTurns.length || userTurns.some(turn => MEMORY_OPT_OUT_PATTERN.test(turn.content))) return null;
   const userText = userTurns.map(turn => turn.content).join('\n');
-  if (userText.length > 8000 || !isMemorySafeText(userText)) return null;
+  if (userText.length > 8000 || !isMemorySafeText(userText) || isTransientMemoryCandidate('conversation', userText)) return null;
   return buildProviderRequest({
     provider, model, apiKey,
     instructions: 'أنت محرك استخراج ذاكرة طويلة الأمد. استخرج فقط حقائق صرّح بها المستخدم بوضوح وتفيد مستقبلاً: تفضيلات مستمرة، اهتمامات، مشاريع، قرارات، قيود، أهداف غير حساسة، وطريقة التواصل. لا تعتبر كلام المساعد حقيقة عن المستخدم. لا تستخرج الأسئلة أو طلبات الاختبار أو رموز الاختبار أو الأكواد المؤقتة أو التأكيدات المجاملة أو محتوى هذه التعليمات. لا تحفظ قيماً تحتوي على test أو testing أو اختبار أو تجربة أو رموز مثل AZAM-2026 أو MEM-4821 أو SADEEQI-CHAT-TEST-2026. لا تستخرج التخمينات أو الكلام المؤقت أو بيانات الآخرين. امنع حفظ المعلومات الصحية والطبية والمالية والدينية والسياسية والجنسية وأي أسرار أو بيانات اعتماد. أعد JSON array فقط بالشكل [{"key":"مفتاح ثابت وواضح","value":"حقيقة موجزة","category":"profile|preference|project|goal|decision|interest|communication|other","importance":1,"confidence":0.9,"memory_type":"permanent"}] وبحد أقصى 8 عناصر. عند التصحيح أعد القيمة الحالية للمفتاح نفسه. إذا لا توجد حقيقة دائمة مناسبة أعد [].',
@@ -204,20 +205,23 @@ export function selectRelevantMemories(memories, query, limit = 8) {
 
   // Broad recall questions must not depend on lexical overlap with memory keys.
   // Otherwise general recall prompts return nothing even when rows exist.
-  const recallIntent = /(?:\b(?:remember|memory|memories|recall|saved facts|what do you know about me)\b|ذاكر(?:ة|تي|تك|ات)|ذكريات|معلومات.{0,20}(?:حفظ|مخزن)|(?:ما|ماذا|ايش|إيش|وش).{0,35}(?:حفظت|تتذكر|تذكر|مخزن|محفوظ)|استرجع.{0,20}(?:معلومات|ذكريات|ذاكرة))/iu;
-  if (recallIntent.test(query)) return memories.slice(0, safeLimit);
+  const eligibleMemories = memories.filter(memory => (!memory.memory_type || memory.memory_type === 'permanent') &&
+    (!memory.expires_at || Date.parse(memory.expires_at) > Date.now()));
+  const byImportance = (a, b) => (b.importance || 3) - (a.importance || 3) ||
+    Date.parse(b.updated_at || 0) - Date.parse(a.updated_at || 0);
+  const recallIntent = /(?:\\b(?:remember|memory|memories|recall|saved facts|what do you know about me)\\b|ذاكر(?:ة|تي|تك|ات)|ذكريات|معلومات.{0,20}(?:حفظ|مخزن)|(?:ما|ماذا|ايش|إيش|وش).{0,35}(?:حفظت|تتذكر|تذكر|مخزن|محفوظ)|استرجع.{0,20}(?:معلومات|ذكريات|ذاكرة))/iu;
+  if (recallIntent.test(query)) return [...eligibleMemories].sort(byImportance).slice(0, safeLimit);
 
   const tokenize = value => new Set((value.toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) || [])
     .filter(token => !['هذا','هذه','على','إلى','من','في','عن','مع','the','and','for','with'].includes(token)));
   const terms = tokenize(query);
   if (!terms.size) return [];
-  return memories.filter(memory => (!memory.memory_type || memory.memory_type === 'permanent') &&
-    (!memory.expires_at || Date.parse(memory.expires_at) > Date.now())).map(memory => {
+  return eligibleMemories.map(memory => {
     const words = tokenize((memory.memory_key || '') + ' ' + (memory.memory_value || ''));
     let score = 0;
     for (const term of terms) if (words.has(term)) score++;
     return { memory, score };
-  }).filter(item => item.score > 0).sort((x,y) => y.score-x.score)
+  }).filter(item => item.score > 0).sort((x,y) => y.score-x.score || byImportance(x.memory, y.memory))
     .slice(0,safeLimit).map(item => item.memory);
 }
 export function extractProviderText(result) {
