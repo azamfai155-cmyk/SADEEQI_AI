@@ -480,8 +480,8 @@ test('Sadeeqi identity policy consistently names Azam Fayez as founder and idea 
 
 test('automatic memory parser accepts useful facts and filters secrets', () => {
   const memories = parseAutomaticMemories(JSON.stringify([
-    { key: 'الاسم المفضل', value: 'عزام' },
-    { key: 'المشروع', value: 'أعمل على صديقي AI' },
+    { key: 'الاسم المفضل', value: 'عزام', memory_type: 'permanent' },
+    { key: 'المشروع', value: 'أعمل على صديقي AI', memory_type: 'permanent' },
     { key: 'كلمة المرور', value: 'not-a-real-password' },
     { key: 'مفتاح API', value: 'secret-value' },
     { key: 'الاسم المفضل', value: 'اسم مكرر' }
@@ -498,7 +498,7 @@ test('automatic memory parser rejects transient test tokens and non-permanent ca
     { key: 'رمز الاختبار', value: 'AZAM-2026' },
     { key: 'memory_test', value: 'SADEEQI-MEMORY-2026-V2' },
     { key: 'سؤال', value: 'ما المعلومات التي تتذكرها عني؟' },
-    { key: 'مشروع المستخدم', value: 'أعمل على SADEEQI AI', category: 'project', importance: 5, confidence: 0.99 },
+    { key: 'مشروع المستخدم', value: 'أعمل على SADEEQI AI', memory_type: 'permanent', category: 'project', importance: 5, confidence: 0.99 },
     { key: 'مؤقت', value: 'تذكير مؤقت', memory_type: 'temporary' }
   ]));
   assert.equal(isTransientMemoryCandidate('رمز الاختبار', 'AZAM-2026'), true);
