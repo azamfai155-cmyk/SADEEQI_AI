@@ -150,7 +150,7 @@ const MEMORY_SENSITIVE_PATTERN = /\b(?:medical|health|diagnos|medication|disabil
 const MEMORY_OPT_OUT_PATTERN = /لا\s*(?:تحفظ|تتذكر|تسجل)|لا\s*تريد\s*(?:حفظ|تذكر)|انسَ\s*هذا|تجاهل\s*هذه\s*المعلومة/i;
 const MEMORY_TRANSIENT_PATTERN = /(?:\b(?:test|testing|smoke)\b|اختبار|تجربة|رمز\s*الاختبار|كلمة\s*الاختبار|SADEEQI[-_](?:CHAT|MEMORY|TEST)|MEM-\d{3,}|AZAM-\d{4})/i;
 const MEMORY_CATEGORIES = new Set(['profile', 'preference', 'project', 'goal', 'decision', 'interest', 'communication', 'other']);
-const MEMORY_QUESTION_PATTERN = /^(?:ما\\s+(?:المعلومات|الذي|اسمي|اسمه|هو|هي)|ماذا\\s+(?:تعرف|تتذكر)|كيف\\s+(?:أعمل|أفعل)|هل\\s+(?:يمكن|تستطيع)|من\\s+(?:هو|هي|مؤسس))|(?:ما المعلومات التي تتذكرها|ما الذي حفظته|أجب من ذاكرتك)/iu;
+const MEMORY_QUESTION_PATTERN = /^(?:ما\s+(?:المعلومات|الذي|اسمي|اسمه|هو|هي)|ماذا\s+(?:تعرف|تتذكر)|كيف\s+(?:أعمل|أفعل)|هل\s+(?:يمكن|تستطيع)|من\s+(?:هو|هي|مؤسس))|(?:ما المعلومات التي تتذكرها|ما الذي حفظته|أجب من ذاكرتك)/iu;
 
 export function isTransientMemoryCandidate(key, value) {
   return MEMORY_TRANSIENT_PATTERN.test(`${key || ''} ${value || ''}`);
