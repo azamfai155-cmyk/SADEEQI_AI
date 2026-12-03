@@ -1,5 +1,5 @@
 import express from 'express';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import crypto from 'node:crypto';
 import { isSafeImageInput } from './security/input-validation.js';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
@@ -328,6 +328,20 @@ export function validateInput(input) {
   }
   return null;
 }
+
+// Browser web client configuration. Only the public Supabase publishable key is exposed.
+app.get('/web-config', (_req, res) => {
+  res.set('Cache-Control', 'no-store').json({
+    supabaseUrl: SUPABASE_URL,
+    supabaseAnonKey: process.env.SUPABASE_ANON_KEY || ''
+  });
+});
+
+// Serve the browser test interface from the same origin as the API.
+app.get('/', (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  return res.sendFile(fileURLToPath(new URL('./web/index.html', import.meta.url)));
+});
 
 app.get('/health', (_req, res) => {
   res.set('Cache-Control', 'no-store').json({
