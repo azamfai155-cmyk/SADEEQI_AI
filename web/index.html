@@ -20,7 +20,7 @@ footer{text-align:center;color:#68758d;font-size:12px;padding:14px}
 </style>
 </head>
 <body><div class="shell">
-<header><div class="brand"><div class="logo">✦</div><div><h1>صديقي AI</h1><small>مساعدك الرقمي الشخصي</small></div></div><div class="status"><i class="dot"></i><span>متصل بالخدمة</span></div></header>
+<header><div class="brand"><div class="logo">✦</div><div><h1>صديقي AI</h1><small>مساعدك الرقمي الشخصي</small></div></div><div class="status"><i class="dot"></i><span>واجهة الاختبار متاحة</span></div></header>
 <main>
 <section class="auth" id="auth">
 <h2 id="authTitle">مرحباً بك</h2><p class="sub" id="authSub">سجّل الدخول إلى حسابك وابدأ محادثتك مع صديقي مباشرة من المتصفح، دون تثبيت أي تطبيق.</p>
@@ -34,7 +34,7 @@ footer{text-align:center;color:#68758d;font-size:12px;padding:14px}
 <div class="messages" id="messages"><div class="welcome">أهلاً بك! أنا صديقي،<br>اكتب رسالتك وسأساعدك.</div></div>
 <div class="composer"><textarea id="prompt" rows="1" placeholder="اكتب رسالتك هنا..."></textarea><button class="btn" id="send">إرسال</button></div>
 </section>
-</main><footer>صديقي AI · نسخة ويب تجريبية · محادثاتك محفوظة في هذا المتصفح فقط</footer></div>
+</main><footer>صديقي AI · نسخة ويب تجريبية · المحادثة الحالية مؤقتة ولا تُحفظ بعد تحديث الصفحة</footer></div>
 <script type="module">
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 const authEl=document.querySelector('#auth'),chatEl=document.querySelector('#chat'),emailEl=document.querySelector('#email'),passEl=document.querySelector('#password'),authError=document.querySelector('#authError'),messages=document.querySelector('#messages'),promptEl=document.querySelector('#prompt'),sendBtn=document.querySelector('#send');
